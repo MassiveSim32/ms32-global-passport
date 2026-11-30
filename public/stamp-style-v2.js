@@ -306,7 +306,7 @@
     // Do not infer a destination from the date alone.
     const destinationCountry=country||(destinationIcao==='YBCS'?'Australia':'');
     const destinationCity=city||cleanDestination(explicit,destinationCountry)||'';
-    const hero=isNewOrleans?'USA - NEW ORLEANS':String(e?.id||'')==='1567047762510618664'?'POLAND, KRAKOW':(isDarwinAirliner?'AUSTRALIA, DARWIN':(destinationCountry&&destinationCity?destinationCountry+', '+destinationCity:destinationCity||destinationCountry||'DESTINATION UNVERIFIED'));
+    const hero=isNewOrleans?'USA - NEW ORLEANS':String(e?.id||'')==='1567047762510618664'?'POLAND, KRAKOW':(isDarwinAirliner?'AUSTRALIA, DARWIN':(destinationCountry&&destinationCity?destinationCountry+', '+destinationCity:destinationCity||destinationCountry||'FLIGHT VERIFIED'));
     const bushPlace=city||region||((!country&&loc?.place)?loc.place:'BUSH DESTINATION');
     const secondary=isNewOrleans?'':String(e?.id||'')==='1567047762510618664'?'':isDarwinAirliner?'':(family.family==='bush'?bushPlace:(city||((!country&&loc?.place)?loc.place:'MS32 DESTINATION')));
     const accent=family.family==='spontaneous'?'#a51f2d':(accentByCountry[country]||'#63d6c4');
