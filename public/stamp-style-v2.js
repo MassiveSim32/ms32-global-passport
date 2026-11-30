@@ -247,27 +247,35 @@
   }
 
   function arrivalStampData(e){
+    e={...e,name:e?.name||e?.event_name||e?.title||'',start:e?.start||e?.event_start,id:e?.id||e?.event_id};
+    const flightTitle=String(e.name).split(' · ');
+    const routeTitle=/^Flying Now$/i.test(flightTitle[0])?flightTitle[1]||'':String(e.name);
+    const arrivalMatch=routeTitle.match(/\s(?:to|→|->)\s+(.+)$/i);
+    const arrivalText=arrivalMatch?arrivalMatch[1].trim():'';
+    const explicitCode=String(e.destinationIcao||e.destIcao||e.arrivalAirport||e.route?.to||'').trim().toUpperCase();
+    const titleCode=arrivalText.match(/(?:^|\s|\()([A-Z]{4})(?:\)|\s|$)/g);
+    const arrivalCode=/^[A-Z]{4}$/.test(explicitCode)?explicitCode:(titleCode?.length?titleCode[titleCode.length-1].trim().replace(/[()]/g,''):'');
     const series=typeof stampSeries==='function'?stampSeries(`${e?.name||''} ${e?.description||''}`):{label:'MASSIVE COMMUNITY FLIGHT'};
     const family=stampFamily(e);
     const loc=typeof locationInfo==='function'?locationInfo(e):{country:'',route:''};
     const route=typeof routeInfo==='function'?routeInfo(e):{route:'',destination:'',icaos:[]};
     const parenRoute=parentheticalRoute(e);
     const region=detectedRegion(e);
-    const destinationIcao=Array.isArray(route.icaos)&&route.icaos.length?String(route.icaos[route.icaos.length-1]).toUpperCase():'';
+    const destinationIcao=arrivalCode||(!arrivalText&&Array.isArray(route.icaos)&&route.icaos.length?String(route.icaos[route.icaos.length-1]).toUpperCase():'');
     let country=normalCountry(loc?.country||'');
     if(destinationIcao&&typeof countryFromIcao==='function'&&(family.family==='spontaneous'||!country))country=normalCountry(countryFromIcao(destinationIcao))||country;
-    const explicit=explicitDestination(e);
-    const localFlight=String(e?.name||'').match(/^Flying Now · (?:LOCAL FLIGHT|TEST FLIGHT) to (.+?), (.+)$/i);
+    const explicit=arrivalText||String(e.destination||'')||explicitDestination(e);
+    const localFlight=routeTitle.match(/^(?:LOCAL FLIGHT|TEST FLIGHT) to (.+?),\s*([^,]+)$/i);
     if(localFlight)country=localFlight[2].trim();
     if(destinationIcao==='LSZH')country='Switzerland';
-    if(family.family==='spontaneous'&&destinationByIcao[destinationIcao])country=destinationByIcao[destinationIcao][0];
+    if(destinationByIcao[destinationIcao])country=destinationByIcao[destinationIcao][0];
     const cartagenaArrival=family.family==='airliner'&&/(?:SKCG|Cartagena)/i.test(`${e?.name||''} ${e?.description||''}`);
     if(cartagenaArrival)country='Colombia';
     const patagoniaHelicopter=String(e?.id||'')==='1560515159242571826';
     if(patagoniaHelicopter)country='Argentina';
     let city=family.family==='spontaneous'&&destinationIcao?spontaneousCityByIcao[destinationIcao]||'':'';
     if(destinationIcao==='LSZH')city='Zurich';
-    if(family.family==='spontaneous'&&destinationByIcao[destinationIcao])city=destinationByIcao[destinationIcao][1];
+    if(destinationByIcao[destinationIcao])city=destinationByIcao[destinationIcao][1];
     if(localFlight)city=localFlight[1].trim();
     if(cartagenaArrival)city='Cartagena';
     if(patagoniaHelicopter)city='Chile & Argentina';
@@ -277,7 +285,7 @@
     if(!city)city=cleanDestination(explicit,country);
     if(!city&&route?.destination&&!/^\w{4}$/.test(route.destination))city=cleanDestination(route.destination,country);
     if(!city&&country&&String(loc?.place||'').toLowerCase()!==country.toLowerCase())city=cleanDestination(loc.place,country);
-    if(family.family==='spontaneous'&&!city&&destinationIcao)city=destinationIcao;
+    if(!city&&destinationIcao)city=spontaneousCityByIcao[destinationIcao]||destinationIcao;
     let displayRoute='';
     if(Array.isArray(route.icaos)&&route.icaos.length>=2)displayRoute=`${route.icaos[0]} → ${route.icaos[1]}`;
     else if(parenRoute)displayRoute=`${parenRoute.from} → ${parenRoute.to}`;
@@ -290,15 +298,15 @@
     const eventDestinationText=[e?.name,e?.title,e?.description,e?.destination,e?.destinationIcao,e?.arrivalAirport,route?.destination,loc?.place].filter(Boolean).join(' ');
     // Match the arrival city in the event title, description or route (e.g. "DARWIN TO CAIRNS").
     // Use a real regex word boundary: the previous double-escaped boundary never matched.
-    const cairnsArrival=destinationIcao==='YBCS'||/\b(?:YBCS|Cairns)\b/i.test(eventDestinationText)||/\b(?:TO|→|->)\s*CAIRNS\b/i.test(String(displayRoute||''));
+    const cairnsArrival=destinationIcao==='YBCS'||(!destinationIcao&&/\bCairns\b/i.test(arrivalText||(!arrivalMatch?eventDestinationText:'')));
     if(cairnsArrival){country='Australia';city='Cairns';}
     // The 15 November Cairns arrival can lack destination metadata in saved passport history.
     // Only supply Cairns when the stamp would otherwise have no identifiable destination.
     const flightDay=String(e?.start||e?.event_start||'').slice(0,10);
-    if(flightDay==='2026-11-15'&&!city&&!country&&!explicit&&!destinationIcao){country='Australia';city='Cairns';}
+    // Do not infer a destination from the date alone.
     const destinationCountry=country||(destinationIcao==='YBCS'?'Australia':'');
     const destinationCity=city||cleanDestination(explicit,destinationCountry)||'';
-    const hero=isNewOrleans?'USA - NEW ORLEANS':String(e?.id||'')==='1567047762510618664'?'POLAND, KRAKOW':(isDarwinAirliner?'AUSTRALIA, DARWIN':(destinationCountry&&destinationCity?destinationCountry+', '+destinationCity:destinationCity||destinationCountry||'DESTINATION PENDING'));
+    const hero=isNewOrleans?'USA - NEW ORLEANS':String(e?.id||'')==='1567047762510618664'?'POLAND, KRAKOW':(isDarwinAirliner?'AUSTRALIA, DARWIN':(destinationCountry&&destinationCity?destinationCountry+', '+destinationCity:destinationCity||destinationCountry||'DESTINATION UNVERIFIED'));
     const bushPlace=city||region||((!country&&loc?.place)?loc.place:'BUSH DESTINATION');
     const secondary=isNewOrleans?'':String(e?.id||'')==='1567047762510618664'?'':isDarwinAirliner?'':(family.family==='bush'?bushPlace:(city||((!country&&loc?.place)?loc.place:'MS32 DESTINATION')));
     const accent=family.family==='spontaneous'?'#a51f2d':(accentByCountry[country]||'#63d6c4');
