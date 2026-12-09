@@ -6,8 +6,8 @@
   // visible for several seconds before the current UI finished applying.
   const files=[
     '/journey-status-sanitizer.js?v=20261014-1',
-    '/rewards-prototype.js?v=20261015-v1fix',
-    '/journey-leaderboard.js?v=20261016-sources1',
+    '/rewards-prototype.js?v=20261209-points3',
+    '/journey-leaderboard.js?v=20261209-points3',
     '/dual-clock.js?v=20261014-4',
     '/stamp-style-v2.js?v=20261115-cairns-route3',
     '/canada-stamp-fix.js?v=20261026-icao-aircraft-fix1',

@@ -149,13 +149,24 @@
     return rows;
   }
 
+  let serverPoints=null,pointsLoading=false,lastPointsFetch=0,pointsUser='';
+  async function refreshPoints(){
+    const id=typeof currentUser==='object'&&currentUser?.id?String(currentUser.id):'';
+    if(id!==pointsUser){serverPoints=null;lastPointsFetch=0;pointsUser=id;}
+    if(!id||pointsLoading||Date.now()-lastPointsFetch<60000)return;
+    pointsLoading=true;lastPointsFetch=Date.now();
+    try{
+      const r=await fetch('/api/journey-points-sources',{credentials:'same-origin',cache:'no-store'});
+      if(r.ok){const d=await r.json();if(pointsUser===id&&String(d.me?.userId)===id){serverPoints=d.me;render();}}
+    }catch{}finally{pointsLoading=false;}
+  }
   function totals(){
     const rows=stableRows();
     const eligible=rows.filter(s=>isEligibleNow(s.eventId));
     const points=eligible.reduce((n,s)=>n+pointsForStatus(s.eventId,s),0);
     const minutes=eligible.reduce((n,s)=>n+(s.registered?Number(s.attendanceMinutes||0):0),0);
     const flights=eligible.filter(s=>s.registered&&(s.verified||s.claimed||Number(s.attendanceMinutes||0)>=Number(s.thresholdMinutes||30))).length;
-    return {points,minutes,flights};
+    return {points:serverPoints?Number(serverPoints.overallPoints||0):points,minutes,flights};
   }
 
   function tierFor(points){
@@ -194,11 +205,13 @@
   }
 
   function render(){
+    refreshPoints();
     ensureHeaderBuildLabel();
     ensureCards();
     const t=totals(),tier=tierFor(t.points);
     const remaining=tier.next?Math.max(0,tier.next.min-t.points):0;
-    const homeSignature=[t.points,tier.current.name,tier.next?.name||'',Math.round(tier.pct*1000),remaining].join('|');
+    const splitSignature=serverPoints?[serverPoints.communityPoints,serverPoints.spontaneousPoints,serverPoints.weeklyPoints,serverPoints.triviaPoints].join('|'):'loading';
+    const homeSignature=[t.points,tier.current.name,tier.next?.name||'',Math.round(tier.pct*1000),remaining,splitSignature].join('|');
     const profileSignature=[homeSignature,t.flights,t.minutes].join('|');
     const home=document.getElementById('rewardsHome');
     if(home&&homeSignature!==lastHomeSignature){
@@ -211,6 +224,15 @@
         <div class="rewards-compact-foot"><span>${tier.next?`Next: <strong>${tier.next.name}</strong>`:'Top tier achieved'}</span><span>${tier.next?`${remaining.toLocaleString()} points to go`:'MAX STATUS'}</span></div>
       `;
       lastHomeSignature=homeSignature;
+    }
+    const split=document.getElementById('ms32FlightPoints')||document.createElement('div');
+    split.id='ms32FlightPoints';split.className='rewards-stats';
+    if(home&&!split.isConnected)home.insertAdjacentElement('afterend',split);
+    if(split.dataset.signature!==splitSignature){
+      split.dataset.signature=splitSignature;
+      split.style.gridTemplateColumns='repeat(3,minmax(0,1fr))';
+      split.style.marginBottom='10px';
+      split.innerHTML=[['Community',serverPoints?.communityPoints],['Spontaneous',serverPoints?.spontaneousPoints],['Challenge',serverPoints?.weeklyPoints]].map(([label,value])=>'<div class="rewards-mini"><b>'+(serverPoints?Number(value||0).toLocaleString():'—')+'</b><span>'+label+' JP</span></div>').join('');
     }
     const profile=document.getElementById('rewardsProfile');
     if(profile&&profileSignature!==lastProfileSignature){
