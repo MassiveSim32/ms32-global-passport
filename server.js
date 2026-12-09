@@ -6,6 +6,7 @@ import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import session from 'express-session';
+import {Pool} from 'pg';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -38,6 +39,26 @@ const cfg = {
   adminDiscordId: String(process.env.ADMIN_DISCORD_ID || '')
 };
 
+const memberCountDb=process.env.DATABASE_URL?new Pool({connectionString:process.env.DATABASE_URL,ssl:{rejectUnauthorized:false},max:1}):null;
+let memberCountCache={count:null,checkedAt:0,source:null};
+let memberCountPending=null,memberCountRetryAt=0;
+const memberCountLoaded=(async()=>{
+  if(!memberCountDb||!cfg.guildId)return;
+  try{
+    await memberCountDb.query('CREATE TABLE IF NOT EXISTS ms32_discord_member_cache (guild_id text PRIMARY KEY, member_count integer NOT NULL, checked_at timestamptz NOT NULL, source text NOT NULL)');
+    const q=await memberCountDb.query('SELECT * FROM ms32_discord_member_cache WHERE guild_id=$1',[cfg.guildId]);
+    const row=q.rows[0];
+    if(row&&new Date(row.checked_at).getTime()>memberCountCache.checkedAt)memberCountCache={count:row.member_count,checkedAt:new Date(row.checked_at).getTime(),source:row.source};
+  }catch(e){console.warn('Member count cache load:',e.message)}
+})();
+function rememberMemberCount(count,source){
+  if(!Number.isSafeInteger(count)||count<0)return;
+  const checkedAt=Date.now();
+  memberCountCache={count,checkedAt,source};
+  if(memberCountDb&&cfg.guildId)void memberCountLoaded.then(()=>memberCountDb.query(
+    'INSERT INTO ms32_discord_member_cache(guild_id,member_count,checked_at,source) VALUES($1,$2,$3,$4) ON CONFLICT(guild_id) DO UPDATE SET member_count=EXCLUDED.member_count,checked_at=EXCLUDED.checked_at,source=EXCLUDED.source WHERE ms32_discord_member_cache.checked_at<=EXCLUDED.checked_at',
+    [cfg.guildId,count,new Date(checkedAt),source])).catch(e=>console.warn('Member count cache save:',e.message));
+}
 const registrations = new Map();
 const voiceStarts = new Map();
 const voiceChannelsByUser = new Map();
@@ -203,6 +224,7 @@ function handleVoiceState(userId,oldCh,newCh){
 function seedGuildState(guild){
   if(!guild || guild.id!==cfg.guildId) return;
   guildOnline=true;
+  rememberMemberCount(guild.member_count,'gateway');
   if(Array.isArray(guild.guild_scheduled_events)){
     cachedEvents=[];
     for(const e of guild.guild_scheduled_events) upsertEvent(e);
@@ -374,32 +396,35 @@ app.get('/api/me',(req,res)=>{
   res.json({user:user||null,botReady:gatewayReady,isAdmin:isAdminUser(user)});
 });
 app.get('/api/events',(req,res)=>res.json(cachedEvents.map(normalizeEvent)));
-// Public Home-only community count; Discord REST is cached to respect rate limits.
-let memberCountCache={count:null,checkedAt:0,pending:null};
+// Public community count: Gateway snapshot, durable cache and rate-limited REST refresh.
 app.get('/api/discord-member-count',async(req,res)=>{
   res.set('Cache-Control','public, max-age=120');
-  if(!cfg.botToken||!cfg.guildId)return res.status(503).json({error:'Discord membership count unavailable'});
+  await memberCountLoaded;
   const now=Date.now();
-  if(memberCountCache.count!==null&&now-memberCountCache.checkedAt<5*60_000)
-    return res.json({count:memberCountCache.count,updatedAt:new Date(memberCountCache.checkedAt).toISOString()});
-  if(!memberCountCache.pending){
-    memberCountCache.pending=(async()=>{
-      const response=await fetch('https://discord.com/api/v10/guilds/'+encodeURIComponent(cfg.guildId)+'?with_counts=true',{
-        headers:{Authorization:'Bot '+cfg.botToken},signal:AbortSignal.timeout(8000)
-      });
-      if(!response.ok)throw Error('Discord returned '+response.status);
-      const guild=await response.json();
-      const count=Number(guild.approximate_member_count??guild.member_count);
-      if(!Number.isSafeInteger(count)||count<0)throw Error('Discord did not return a member count');
-      memberCountCache={count,checkedAt:Date.now(),pending:null};
-      return count;
-    })().finally(()=>{memberCountCache.pending=null});
+  if(cfg.botToken&&cfg.guildId&&now>=memberCountRetryAt&&now-memberCountCache.checkedAt>=3600000){
+    if(!memberCountPending){
+      memberCountRetryAt=now+3600000;
+      memberCountPending=(async()=>{
+        const response=await fetch('https://discord.com/api/v10/guilds/'+encodeURIComponent(cfg.guildId)+'?with_counts=true',{
+          headers:{Authorization:'Bot '+cfg.botToken},signal:AbortSignal.timeout(8000)
+        });
+        if(response.status===429){
+          const body=await response.json().catch(()=>({}));
+          const seconds=Math.max(3600,Number(body.retry_after)||0,Number(response.headers.get('Retry-After'))||0);
+          memberCountRetryAt=Math.max(memberCountRetryAt,Date.now()+seconds*1000);
+          throw Error('Discord rate limited; member count refresh deferred');
+        }
+        if(!response.ok)throw Error('Discord returned '+response.status);
+        const guild=await response.json();
+        const count=guild.approximate_member_count??guild.member_count;
+        if(!Number.isSafeInteger(count)||count<0)throw Error('Discord did not return a member count');
+        rememberMemberCount(count,'rest');
+      })().catch(e=>console.warn('Discord member count:',e.message)).finally(()=>{memberCountPending=null});
+    }
+    await memberCountPending;
   }
-  try{const count=await memberCountCache.pending;res.json({count,updatedAt:new Date(memberCountCache.checkedAt).toISOString()})}
-  catch(e){console.warn('Discord member count:',e.message);
-    if(memberCountCache.count!==null)return res.json({count:memberCountCache.count,updatedAt:new Date(memberCountCache.checkedAt).toISOString(),stale:true});
-    res.status(503).json({error:'Discord membership count temporarily unavailable'});
-  }
+  if(memberCountCache.count!==null)return res.json({count:memberCountCache.count,updatedAt:new Date(memberCountCache.checkedAt).toISOString(),stale:Date.now()-memberCountCache.checkedAt>=3600000,source:memberCountCache.source});
+  res.status(503).json({error:'Discord membership count temporarily unavailable'});
 });
 
 
