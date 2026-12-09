@@ -33,6 +33,7 @@
     '/home-quick-colors.js?v=20261014-4',
     '/home-stat-links.js?v=20261014-4',
     '/home-quick-counts.js?v=20261019-live-total1',
+    '/christmas-2026.js?v=20261209-festive1',
     '/release-v1.js?v=1.0.2'
   ];
 
