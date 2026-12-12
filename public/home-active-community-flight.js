@@ -122,6 +122,7 @@
       <div class="active-copy">${esc(state)}</div>
       ${verified&&!claimed?'<div class="stamp-ready-banner">Passport Stamp Ready ✓</div>':''}
       ${grace.rejoining?`<div class="rejoin-banner">Left voice? Rejoin within ${esc(countdown)} to keep this flight active.</div>`:''}
+      ${!spontaneous?`<div class="active-row"><span>Active pilots (in voice)</span><strong>${Number.isInteger(event.activePilotCount)?event.activePilotCount:'—'}</strong></div>`:''}
       <div class="active-row"><span>Voice status</span><strong>${esc(voice)}</strong></div>
       <div class="active-row"><span>Attendance</span><strong>${attendance}/${threshold||'—'} min</strong></div>
       <div class="active-meter"><i style="width:${progress}%"></i></div>
