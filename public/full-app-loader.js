@@ -22,7 +22,7 @@
     '/app-header-brand.js?v=20261117-brand1',
     '/discord-member-count.js?v=20261117-count1',
     '/home-feature-tiles.js?v=20261117-gridfix3',
-    '/all-star-event-hub.js?v=20261117-three-tiles1',
+    '/all-star-event-hub.js?v=20261212-registration1',
     '/weekly-challenge.js?v=20261117-top1',
     '/honor-board.js?v=20261117-menu1',
     '/risk-for-reward.js?v=20261019-timer20s1',
