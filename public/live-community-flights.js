@@ -63,7 +63,7 @@
       const fmt=t=>new Date(t).toLocaleTimeString('en-GB',{timeZone:'UTC',hour:'2-digit',minute:'2-digit'});
       const time=Number.isFinite(start)?fmt(start)+(Number.isFinite(end)?'–'+fmt(end):'')+' UTC':'Time unavailable';
       const channel=f.channelId?'Voice channel linked':'Discord scheduled event';
-      const pilots=Number.isInteger(f.activePilotCount)?f.activePilotCount+' '+(f.activePilotCount===1?'pilot':'pilots')+' in voice':'Pilot count unavailable';
+      const pilots='Registered pilots: '+(Number.isInteger(f.registeredPilotCount)?f.registeredPilotCount:'—')+' · Active pilots: '+(Number.isInteger(f.activePilotCount)?f.activePilotCount:'—');
       return '<div class="ms32-live-entry"><div class="ms32-live-entry-top"><span>✈ '+name+'</span><span class="ms32-live-entry-access">🟢 In progress</span></div><div class="ms32-live-entry-route">'+escape(time)+' · '+escape(channel)+' · '+escape(pilots)+'</div></div>';
     }).join('');
     roster.hidden=!spontaneousFlights.length;

@@ -49,7 +49,7 @@ const activityRoute=`app.get('/api/events/activity',(req,res)=>{
       end:e.scheduled_end_time||null,
       description:String(e.description||'').slice(0,1000),
       channelId:String(e.channel_id||''),
-      activePilotCount:guildOnline&&e.channel_id?[...voiceChannelsByUser.values()].filter(channel=>String(channel)===String(e.channel_id)).length:null
+      ...communityPilotCounts(e.id,eventChannel(e))
     }))
   });
 });

@@ -140,7 +140,7 @@ async function loadRows() {
   }
 }
 
-function hydrate(map) {
+export function hydrate(map) {
   if (hydrated) return;
   registrationsMap = map;
   for (const row of persistedRows) {

@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import session from 'express-session';
 import {Pool} from 'pg';
+import {hydrate as hydrateRegistrations} from './persistence-bridge.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -133,6 +134,14 @@ function addAudit(admin,action,details={}){
 }
 function key(userId,eventId){ return `${userId}:${eventId}`; }
 function eventChannel(event){ return event?.channel_id || cfg.fallbackVoiceChannelId; }
+function communityPilotCounts(eventId,channelId){
+  hydrateRegistrations(registrations);
+  const registered=new Set();
+  for(const r of registrations.values()){
+    if(String(r.eventId)===String(eventId)&&r.active!==false&&r.userId)registered.add(String(r.userId));
+  }
+  return {registeredPilotCount:registered.size,activePilotCount:guildOnline&&channelId?[...registered].filter(id=>String(voiceChannelsByUser.get(id)||'')===String(channelId)).length:null};
+}
 function isUserInRegistrationVoice(r){ return !!(r?.channelId && voiceChannelsByUser.get(String(r.userId))===r.channelId); }
 function safeHtml(s=''){ return String(s).replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[c])); }
 function cleanupProofs(){ const now=Date.now(); for(const [sid,p] of pendingVoiceProofs) if(p.expiresAt<=now) pendingVoiceProofs.delete(sid); }
